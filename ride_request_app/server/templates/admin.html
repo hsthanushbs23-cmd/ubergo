@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Control Panel - Ride Booking System</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        
+        .main-container {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 20px;
+            padding: 30px;
+            margin: 20px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+            backdrop-filter: blur(10px);
+        }
+        
+        .status-badge {
+            font-size: 0.8em;
+            padding: 0.25em 0.5em;
+        }
+        
+        .card {
+            border: none;
+            border-radius: 15px;
+            box-shadow: 0 8px 25px rgba(0,0,0,0.1);
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+        
+        .card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 35px rgba(0,0,0,0.15);
+        }
+        
+        .card-header {
+            font-weight: bold;
+            border-radius: 15px 15px 0 0 !important;
+            padding: 15px 20px;
+            border: none;
+        }
+        
+        .driver-available {
+            background: linear-gradient(135deg, #d4f4dd, #a8e6cf);
+            border-left: 6px solid #28a745;
+            border-radius: 8px;
+            margin: 3px 0;
+        }
+        
+        .driver-busy {
+            background: linear-gradient(135deg, #fdd8db, #f5c6cb);
+            border-left: 6px solid #dc3545;
+            border-radius: 8px;
+            margin: 3px 0;
+        }
+        
+        .ride-pending {
+            background: linear-gradient(135deg, #fff8e1, #ffecb3);
+            border-left: 6px solid #ffc107;
+            border-radius: 8px;
+            margin: 3px 0;
+        }
+        
+        .ride-accepted {
+            background: linear-gradient(135deg, #e3f2fd, #bbdefb);
+            border-left: 6px solid #2196f3;
+            border-radius: 8px;
+            margin: 3px 0;
+        }
+        
+        .ride-completed {
+            background: linear-gradient(135deg, #e8f5e8, #c8e6c9);
+            border-left: 6px solid #4caf50;
+            border-radius: 8px;
+            margin: 3px 0;
+        }
+        
+        .stats-card {
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.15);
+            transition: transform 0.2s ease;
+        }
+        
+        .stats-card:hover {
+            transform: translateY(-3px);
+        }
+        
+        .refresh-indicator {
+            display: none;
+            color: #007bff;
+            animation: pulse 1.5s infinite;
+        }
+        
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.5; }
+            100% { opacity: 1; }
+        }
+        
+        .list-group-item {
+            border: none;
+            margin-bottom: 8px;
+            border-radius: 10px !important;
+            transition: all 0.2s ease;
+        }
+        
+        .list-group-item:hover {
+            transform: translateX(5px);
+        }
+        
+        .table {
+            border-radius: 10px;
+            overflow: hidden;
+        }
+        
+        .table thead th {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+            border: none;
+            font-weight: 600;
+            text-transform: uppercase;
+            font-size: 0.85rem;
+            letter-spacing: 0.5px;
+        }
+        
+        .table tbody tr:hover {
+            background-color: #f8f9fa;
+            transform: scale(1.01);
+            transition: all 0.2s ease;
+        }
+        
+        .btn {
+            border-radius: 8px;
+            font-weight: 500;
+            transition: all 0.2s ease;
+        }
+        
+        .btn:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        }
+        
+        .badge {
+            font-weight: 500;
+            padding: 6px 10px;
+            border-radius: 6px;
+        }
+        
+        .admin-title {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            font-weight: bold;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.1);
+        }
+        
+        .user-card:hover, .driver-card:hover {
+            background-color: #f8f9fa !important;
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(0,0,0,0.15);
+        }
+        
+        .user-card, .driver-card {
+            transition: all 0.2s ease;
+        }
+    </style>
+</head>
+<body>
+    <div class="container-fluid">
+        <div class="main-container">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h1 class="admin-title">
+                    <i class="fas fa-cogs me-3"></i> Admin Control Panel
+                </h1>
+            <div class="d-flex align-items-center">
+                <span id="refreshIndicator" class="refresh-indicator me-2">
+                    <i class="fas fa-sync-alt fa-spin"></i> Refreshing...
+                </span>
+                <span class="badge bg-info">Auto-refresh: 15s</span>
+            </div>
+        </div>
+
+        <!-- Statistics Cards -->
+        <div class="row mb-4" id="statsSection">
+            <!-- Stats will be loaded here -->
+        </div>
+
+        <!-- Main Content -->
+        <div class="row">
+            <!-- Users Section -->
+            <div class="col-lg-4 mb-4">
+                <div class="card h-100">
+                    <div class="card-header bg-primary text-white">
+                        <i class="fas fa-users"></i> Users (5)
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="list-group list-group-flush" id="usersList">
+                            <!-- Users will be loaded here -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Drivers Section -->
+            <div class="col-lg-4 mb-4">
+                <div class="card h-100">
+                    <div class="card-header bg-success text-white">
+                        <i class="fas fa-car"></i> Drivers (3)
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="list-group list-group-flush" id="driversList">
+                            <!-- Drivers will be loaded here -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Rides Section -->
+            <div class="col-lg-4 mb-4">
+                <div class="card h-100">
+                    <div class="card-header bg-warning text-white">
+                        <i class="fas fa-route"></i> Active Rides
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="list-group list-group-flush" id="ridesList">
+                            <!-- Rides will be loaded here -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- All Rides History -->
+        <div class="row">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header bg-info text-white">
+                        <i class="fas fa-history"></i> All Rides History
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-striped table-hover" id="allRidesTable">
+                                <thead class="table-dark">
+                                    <tr>
+                                        <th>ID</th>
+                                        <th>User</th>
+                                        <th>Source</th>
+                                        <th>Destination</th>
+                                        <th>Driver</th>
+                                        <th>Status</th>
+                                        <th>Created</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <!-- Rides table will be loaded here -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        function showRefreshIndicator() {
+            document.getElementById('refreshIndicator').style.display = 'inline-block';
+        }
+
+        function hideRefreshIndicator() {
+            document.getElementById('refreshIndicator').style.display = 'none';
+        }
+
+        function loadAdminData() {
+            showRefreshIndicator();
+            fetch('/api/admin/dashboard')
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error(`HTTP error! status: ${response.status}`);
+                    }
+                    return response.json();
+                })
+                .then(data => {
+                    console.log('Admin data loaded:', data); // Debug log
+                    updateStats(data.stats);
+                    updateUsers(data.users);
+                    updateDrivers(data.drivers);
+                    updateRides(data.rides);
+                    updateAllRidesTable(data.rides);
+                    hideRefreshIndicator();
+                })
+                .catch(error => {
+                    console.error('Error loading admin data:', error);
+                    hideRefreshIndicator();
+                    // Show error message to user
+                    document.getElementById('statsSection').innerHTML = 
+                        '<div class="col-12"><div class="alert alert-danger"><i class="fas fa-exclamation-triangle"></i> Failed to load admin data. Please check the server connection.</div></div>';
+                });
+        }
+
+        function updateStats(stats) {
+            const statsHtml = `
+                <div class="col-md-2">
+                    <div class="card stats-card bg-primary text-white">
+                        <div class="card-body text-center">
+                            <i class="fas fa-users fa-2x mb-2"></i>
+                            <h3>${stats.total_users}</h3>
+                            <small>Total Users</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-2">
+                    <div class="card stats-card bg-success text-white">
+                        <div class="card-body text-center">
+                            <i class="fas fa-car fa-2x mb-2"></i>
+                            <h3>${stats.available_drivers}</h3>
+                            <small>Available Drivers</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-2">
+                    <div class="card stats-card bg-warning text-white">
+                        <div class="card-body text-center">
+                            <i class="fas fa-clock fa-2x mb-2"></i>
+                            <h3>${stats.pending_rides}</h3>
+                            <small>Pending Rides</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-2">
+                    <div class="card stats-card bg-info text-white">
+                        <div class="card-body text-center">
+                            <i class="fas fa-route fa-2x mb-2"></i>
+                            <h3>${stats.active_rides}</h3>
+                            <small>Active Rides</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-2">
+                    <div class="card stats-card bg-secondary text-white">
+                        <div class="card-body text-center">
+                            <i class="fas fa-check fa-2x mb-2"></i>
+                            <h3>${stats.completed_rides}</h3>
+                            <small>Completed</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-2">
+                    <div class="card stats-card bg-dark text-white">
+                        <div class="card-body text-center">
+                            <i class="fas fa-car fa-2x mb-2"></i>
+                            <h3>${stats.total_drivers}</h3>
+                            <small>Total Drivers</small>
+                        </div>
+                    </div>
+                </div>
+            `;
+            document.getElementById('statsSection').innerHTML = statsHtml;
+        }
+
+        function updateUsers(users) {
+            const usersHtml = users.map(user => `
+                <div class="list-group-item user-card" style="cursor: pointer;" onclick="showUserDetails(${user.id})">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <div class="d-flex align-items-center mb-1">
+                                <strong class="text-dark">${user.name}</strong>
+                                <span class="badge bg-light text-dark ms-2">ID: ${user.id}</span>
+                            </div>
+                            <small class="text-muted d-block"><i class="fas fa-envelope"></i> ${user.email}</small>
+                            <small class="text-info"><i class="fas fa-info-circle"></i> Click for details</small>
+                        </div>
+                        <i class="fas fa-chevron-right text-muted"></i>
+                    </div>
+                </div>
+            `).join('');
+            document.getElementById('usersList').innerHTML = usersHtml;
+        }
+
+        function updateDrivers(drivers) {
+            const driversHtml = drivers.map(driver => `
+                <div class="list-group-item ${driver.status === 'available' ? 'driver-available' : 'driver-busy'} driver-card" style="cursor: pointer;" onclick="showDriverDetails(${driver.id})">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <div class="d-flex align-items-center mb-1">
+                                <strong class="text-dark">${driver.name}</strong>
+                                <span class="badge ${driver.status === 'available' ? 'bg-success' : 'bg-danger'} ms-2">
+                                    ${driver.status.toUpperCase()}
+                                </span>
+                            </div>
+                            <small class="text-muted d-block"><i class="fas fa-car"></i> Vehicle: ${driver.vehicle_number}</small>
+                            ${driver.current_rides > 0 ? `<small class="text-warning d-block"><i class="fas fa-route"></i> Active rides: ${driver.current_rides}</small>` : `<small class="text-success d-block"><i class="fas fa-check-circle"></i> Available for rides</small>`}
+                            <small class="text-info"><i class="fas fa-info-circle"></i> Click for details</small>
+                        </div>
+                        <i class="fas fa-chevron-right text-muted"></i>
+                    </div>
+                </div>
+            `).join('');
+            document.getElementById('driversList').innerHTML = driversHtml;
+        }
+
+        function updateRides(rides) {
+            const activeRides = rides.filter(ride => ride.status !== 'completed');
+            const ridesHtml = activeRides.length > 0 ? activeRides.map(ride => {
+                let rideClass = '';
+                let statusIcon = '';
+                let statusBadge = '';
+                
+                if (ride.status === 'pending') {
+                    rideClass = 'ride-pending';
+                    statusIcon = 'fas fa-clock text-warning';
+                    statusBadge = '<span class="badge bg-warning text-dark">PENDING</span>';
+                } else if (ride.status === 'accepted') {
+                    rideClass = 'ride-accepted';
+                    statusIcon = 'fas fa-car text-primary';
+                    statusBadge = '<span class="badge bg-primary">IN PROGRESS</span>';
+                }
+                
+                return `
+                    <div class="list-group-item ${rideClass} border-start border-4">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div class="flex-grow-1">
+                                <div class="d-flex align-items-center mb-2">
+                                    <i class="${statusIcon} me-2 fs-5"></i>
+                                    <strong class="text-dark">Ride #${ride.id}</strong>
+                                    ${statusBadge}
+                                </div>
+                                <div class="mb-1">
+                                    <span class="badge bg-light text-dark me-1">
+                                        <i class="fas fa-user"></i> ${ride.user_name || `User ${ride.user_id}`}
+                                    </span>
+                                </div>
+                                <div class="row">
+                                    <div class="col-6">
+                                        <small class="text-muted d-block"><i class="fas fa-map-marker-alt text-success"></i> <strong>From:</strong></small>
+                                        <small class="text-dark">${ride.source}</small>
+                                    </div>
+                                    <div class="col-6">
+                                        <small class="text-muted d-block"><i class="fas fa-map-marker-alt text-danger"></i> <strong>To:</strong></small>
+                                        <small class="text-dark">${ride.destination}</small>
+                                    </div>
+                                </div>
+                                ${ride.driver_name ? `
+                                    <div class="mt-2">
+                                        <span class="badge bg-success">
+                                            <i class="fas fa-car"></i> ${ride.driver_name}
+                                        </span>
+                                    </div>
+                                ` : '<div class="mt-2"><small class="text-muted"><i class="fas fa-hourglass-half"></i> Waiting for driver...</small></div>'}
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('') : '<div class="list-group-item text-center text-muted py-5"><i class="fas fa-car me-2"></i><br><br><strong>No Active Rides</strong><br><small>All drivers are available and ready for new ride requests</small></div>';
+            document.getElementById('ridesList').innerHTML = ridesHtml;
+        }
+
+        function updateAllRidesTable(rides) {
+            const tableHtml = rides.length > 0 ? rides.map(ride => {
+                const userName = ride.user_name || `User ${ride.user_id}`;
+                const driverName = ride.driver_name || (ride.driver_id ? `Driver ${ride.driver_id}` : '-');
+                let statusBadge = '';
+                
+                if (ride.status === 'pending') {
+                    statusBadge = '<span class="badge bg-warning text-dark">Pending</span>';
+                } else if (ride.status === 'accepted') {
+                    statusBadge = '<span class="badge bg-primary">In Progress</span>';
+                } else if (ride.status === 'completed') {
+                    statusBadge = '<span class="badge bg-success">Completed</span>';
+                }
+
+                const createdAt = ride.created_at ? new Date(ride.created_at).toLocaleString() : 'Just now';
+
+                return `
+                    <tr>
+                        <td><strong>#${ride.id}</strong></td>
+                        <td>
+                            <span class="badge bg-light text-dark">${userName}</span>
+                        </td>
+                        <td><small>${ride.source}</small></td>
+                        <td><small>${ride.destination}</small></td>
+                        <td>
+                            ${ride.driver_id ? `<span class="badge bg-success">${driverName}</span>` : '<span class="text-muted">Not assigned</span>'}
+                        </td>
+                        <td>${statusBadge}</td>
+                        <td><small class="text-muted">${createdAt}</small></td>
+                    </tr>
+                `;
+            }).join('') : '<tr><td colspan="7" class="text-center text-muted py-4"><i class="fas fa-history me-2"></i>No ride history yet - Start by booking rides from user dashboards</td></tr>';
+            
+            document.querySelector('#allRidesTable tbody').innerHTML = tableHtml;
+        }
+
+        // Load data on page load
+        document.addEventListener('DOMContentLoaded', loadAdminData);
+
+        // Auto-refresh every 15 seconds
+        setInterval(loadAdminData, 15000);
+
+        // Show user details modal
+        function showUserDetails(userId) {
+            fetch(`/api/admin/user/${userId}`)
+                .then(response => response.json())
+                .then(data => {
+                    const modalBody = document.getElementById('userModalBody');
+                    modalBody.innerHTML = `
+                        <div class="row">
+                            <div class="col-md-6">
+                                <h6 class="text-primary"><i class="fas fa-user"></i> User Information</h6>
+                                <table class="table table-borderless">
+                                    <tr><td><strong>Name:</strong></td><td>${data.name}</td></tr>
+                                    <tr><td><strong>Email:</strong></td><td>${data.email}</td></tr>
+                                    <tr><td><strong>User ID:</strong></td><td>#${data.id}</td></tr>
+                                    <tr><td><strong>Status:</strong></td><td>${data.is_currently_active ? '<span class="badge bg-warning">Active</span>' : '<span class="badge bg-secondary">Inactive</span>'}</td></tr>
+                                </table>
+                            </div>
+                            <div class="col-md-6">
+                                <h6 class="text-success"><i class="fas fa-chart-bar"></i> Activity Statistics</h6>
+                                <table class="table table-borderless">
+                                    <tr><td><strong>Total Rides:</strong></td><td><span class="badge bg-info">${data.total_rides}</span></td></tr>
+                                    <tr><td><strong>Completed:</strong></td><td><span class="badge bg-success">${data.completed_rides}</span></td></tr>
+                                    <tr><td><strong>Pending:</strong></td><td><span class="badge bg-warning">${data.pending_rides}</span></td></tr>
+                                    <tr><td><strong>Active:</strong></td><td><span class="badge bg-primary">${data.active_rides}</span></td></tr>
+                                </table>
+                            </div>
+                        </div>
+                        
+                        ${data.last_ride ? `
+                            <hr>
+                            <h6 class="text-info"><i class="fas fa-route"></i> Last Ride</h6>
+                            <div class="card bg-light">
+                                <div class="card-body">
+                                    <div class="row">
+                                        <div class="col-md-4">
+                                            <strong>Ride #${data.last_ride.id}</strong><br>
+                                            <span class="badge ${data.last_ride.status === 'completed' ? 'bg-success' : data.last_ride.status === 'accepted' ? 'bg-primary' : 'bg-warning'}">${data.last_ride.status.toUpperCase()}</span>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <small class="text-muted">From:</small><br>
+                                            <strong>${data.last_ride.source}</strong>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <small class="text-muted">To:</small><br>
+                                            <strong>${data.last_ride.destination}</strong>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        ` : '<p class="text-muted"><i class="fas fa-info-circle"></i> No rides yet</p>'}
+                        
+                        ${data.recent_rides.length > 0 ? `
+                            <hr>
+                            <h6 class="text-secondary"><i class="fas fa-history"></i> Recent Rides</h6>
+                            <div class="table-responsive">
+                                <table class="table table-sm table-striped">
+                                    <thead class="table-dark">
+                                        <tr><th>Ride ID</th><th>From</th><th>To</th><th>Status</th></tr>
+                                    </thead>
+                                    <tbody>
+                                        ${data.recent_rides.map(ride => `
+                                            <tr>
+                                                <td>#${ride.id}</td>
+                                                <td>${ride.source}</td>
+                                                <td>${ride.destination}</td>
+                                                <td><span class="badge ${ride.status === 'completed' ? 'bg-success' : ride.status === 'accepted' ? 'bg-primary' : 'bg-warning'}">${ride.status}</span></td>
+                                            </tr>
+                                        `).join('')}
+                                    </tbody>
+                                </table>
+                            </div>
+                        ` : ''}
+                    `;
+                    new bootstrap.Modal(document.getElementById('userModal')).show();
+                })
+                .catch(error => {
+                    console.error('Error loading user details:', error);
+                    alert('Failed to load user details');
+                });
+        }
+
+        // Show driver details modal
+        function showDriverDetails(driverId) {
+            fetch(`/api/admin/driver/${driverId}`)
+                .then(response => response.json())
+                .then(data => {
+                    const modalBody = document.getElementById('driverModalBody');
+                    modalBody.innerHTML = `
+                        <div class="row">
+                            <div class="col-md-6">
+                                <h6 class="text-success"><i class="fas fa-car"></i> Driver Information</h6>
+                                <table class="table table-borderless">
+                                    <tr><td><strong>Name:</strong></td><td>${data.name}</td></tr>
+                                    <tr><td><strong>Driver ID:</strong></td><td>#${data.id}</td></tr>
+                                    <tr><td><strong>Status:</strong></td><td>${data.is_currently_busy ? '<span class="badge bg-danger">Busy</span>' : '<span class="badge bg-success">Available</span>'}</td></tr>
+                                    <tr><td><strong>Total Rides:</strong></td><td><span class="badge bg-info">${data.total_rides}</span></td></tr>
+                                </table>
+                            </div>
+                            <div class="col-md-6">
+                                <h6 class="text-primary"><i class="fas fa-chart-line"></i> Performance Stats</h6>
+                                <table class="table table-borderless">
+                                    <tr><td><strong>Completed Rides:</strong></td><td><span class="badge bg-success">${data.completed_rides}</span></td></tr>
+                                    <tr><td><strong>Success Rate:</strong></td><td><span class="badge bg-info">${data.total_rides > 0 ? Math.round((data.completed_rides / data.total_rides) * 100) : 0}%</span></td></tr>
+                                    <tr><td><strong>Current Status:</strong></td><td>${data.current_ride ? '<span class="text-warning">On a ride</span>' : '<span class="text-success">Ready for rides</span>'}</td></tr>
+                                </table>
+                            </div>
+                        </div>
+                        
+                        ${data.current_ride ? `
+                            <hr>
+                            <h6 class="text-warning"><i class="fas fa-route"></i> Current Ride</h6>
+                            <div class="card bg-warning bg-opacity-10">
+                                <div class="card-body">
+                                    <div class="row">
+                                        <div class="col-md-3">
+                                            <strong>Ride #${data.current_ride.id}</strong><br>
+                                            <span class="badge bg-primary">IN PROGRESS</span>
+                                        </div>
+                                        <div class="col-md-3">
+                                            <small class="text-muted">Passenger:</small><br>
+                                            <strong>${data.current_ride.user_name}</strong>
+                                        </div>
+                                        <div class="col-md-3">
+                                            <small class="text-muted">From:</small><br>
+                                            <strong>${data.current_ride.source}</strong>
+                                        </div>
+                                        <div class="col-md-3">
+                                            <small class="text-muted">To:</small><br>
+                                            <strong>${data.current_ride.destination}</strong>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        ` : '<p class="text-success"><i class="fas fa-check-circle"></i> Driver is currently available for new rides</p>'}
+                        
+                        ${data.recent_rides.length > 0 ? `
+                            <hr>
+                            <h6 class="text-secondary"><i class="fas fa-history"></i> Recent Rides</h6>
+                            <div class="table-responsive">
+                                <table class="table table-sm table-striped">
+                                    <thead class="table-dark">
+                                        <tr><th>Ride ID</th><th>Passenger</th><th>From</th><th>To</th><th>Status</th></tr>
+                                    </thead>
+                                    <tbody>
+                                        ${data.recent_rides.map(ride => `
+                                            <tr>
+                                                <td>#${ride.id}</td>
+                                                <td>User ${ride.user_id}</td>
+                                                <td>${ride.source}</td>
+                                                <td>${ride.destination}</td>
+                                                <td><span class="badge ${ride.status === 'completed' ? 'bg-success' : ride.status === 'accepted' ? 'bg-primary' : 'bg-warning'}">${ride.status}</span></td>
+                                            </tr>
+                                        `).join('')}
+                                    </tbody>
+                                </table>
+                            </div>
+                        ` : ''}
+                    `;
+                    new bootstrap.Modal(document.getElementById('driverModal')).show();
+                })
+                .catch(error => {
+                    console.error('Error loading driver details:', error);
+                    alert('Failed to load driver details');
+                });
+        }
+    </script>
+
+    <!-- User Details Modal -->
+    <div class="modal fade" id="userModal" tabindex="-1" aria-labelledby="userModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title" id="userModalLabel">
+                        <i class="fas fa-user-circle me-2"></i>User Details
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body" id="userModalBody">
+                    <!-- User details will be loaded here -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Driver Details Modal -->
+    <div class="modal fade" id="driverModal" tabindex="-1" aria-labelledby="driverModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header bg-success text-white">
+                    <h5 class="modal-title" id="driverModalLabel">
+                        <i class="fas fa-car me-2"></i>Driver Details
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body" id="driverModalBody">
+                    <!-- Driver details will be loaded here -->
+                </div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

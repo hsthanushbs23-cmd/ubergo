@@ -25,26 +25,42 @@ def get_db():
     finally:
         db.close()
 
-# User routes
+# Admin routes
 @app.get("/")
-def home(request: Request, db: Session = Depends(get_db)):
+def admin_control(request: Request, db: Session = Depends(get_db)):
+    return templates.TemplateResponse("admin.html", {"request": request})
+
+@app.get("/user/{user_id}")
+def user_dashboard(request: Request, user_id: int, db: Session = Depends(get_db)):
     try:
-        rides = db.query(models.RideRequest).order_by(models.RideRequest.id.desc()).limit(5).all()
+        user = crud.get_user(db, user_id)
+        if not user:
+            raise HTTPException(status_code=404, detail="User not found")
+        
+        user_rides = crud.get_user_rides(db, user_id)
+        
+        # Check if user has an active ride (pending or accepted)
+        active_ride = next((ride for ride in user_rides if ride.status in ["pending", "accepted"]), None)
+        
         return templates.TemplateResponse(
-            "index.html",
+            "user_dashboard.html",
             {
                 "request": request,
-                "rides": rides,
-                "success_message": None,
-                "error_message": None
+                "user": user,
+                "rides": user_rides,
+                "active_ride": active_ride,
+                "success_message": request.query_params.get("success_message"),
+                "error_message": request.query_params.get("error_message")
             }
         )
     except Exception as e:
         return templates.TemplateResponse(
-            "index.html",
+            "user_dashboard.html",
             {
                 "request": request,
+                "user": None,
                 "rides": [],
+                "active_ride": None,
                 "success_message": None,
                 "error_message": str(e)
             }
@@ -52,23 +68,63 @@ def home(request: Request, db: Session = Depends(get_db)):
 
 @app.post("/ride_request/", response_model=schemas.RideRequest)
 def create_ride_request(ride_request: schemas.RideRequestCreate, db: Session = Depends(get_db)):
+    # Check if user already has an active ride
+    existing_active_ride = db.query(models.RideRequest).filter(
+        models.RideRequest.user_id == ride_request.user_id,
+        models.RideRequest.status.in_(["pending", "accepted"])
+    ).first()
+    
+    if existing_active_ride:
+        raise HTTPException(
+            status_code=400, 
+            detail="You already have an active ride. Please wait for it to complete before booking another."
+        )
+    
     return crud.create_ride_request(db=db, ride=ride_request)
 
 # Driver routes
-@app.get("/driver")
-def driver_page(request: Request, driver_id: int = None):
-    return templates.TemplateResponse(
-        "driver.html",
-        {
-            "request": request,
-            "driver_id": driver_id
-        }
-    )
+@app.get("/driver/{driver_id}")
+def driver_page(request: Request, driver_id: int, db: Session = Depends(get_db)):
+    try:
+        driver = crud.get_driver(db, driver_id)
+        if not driver:
+            raise HTTPException(status_code=404, detail="Driver not found")
+        
+        return templates.TemplateResponse(
+            "driver.html",
+            {
+                "request": request,
+                "driver_id": driver_id,
+                "driver": driver
+            }
+        )
+    except Exception as e:
+        raise HTTPException(status_code=404, detail=f"Driver not found: {str(e)}")
 
 @app.get("/rides/", response_model=List[schemas.RideRequest])
-def get_rides(status: str = "pending", db: Session = Depends(get_db)):
-    rides = crud.get_rides_by_status(db, status)
-    return rides
+def get_rides(status: str = "pending", driver_id: int = None, db: Session = Depends(get_db)):
+    if driver_id:
+        # Get driver's current status
+        driver = crud.get_driver(db, driver_id)
+        if not driver:
+            raise HTTPException(status_code=404, detail="Driver not found")
+        
+        # Check if driver has active ride
+        active_ride = db.query(models.RideRequest).filter(
+            models.RideRequest.driver_id == driver_id, 
+            models.RideRequest.status == "accepted"
+        ).first()
+        
+        if active_ride:
+            # Driver is busy - show only one next ride (queue)
+            pending_rides = crud.get_rides_by_status(db, "pending")
+            return pending_rides[:1] if pending_rides else []
+        else:
+            # Driver is available - show all pending rides
+            return crud.get_rides_by_status(db, status)
+    else:
+        # Default behavior for admin/general use
+        return crud.get_rides_by_status(db, status)
 
 @app.get("/get_driver/{driver_id}", response_model=schemas.Driver)
 def get_driver_details(driver_id: int, db: Session = Depends(get_db)):
@@ -86,9 +142,21 @@ def get_driver_rides(driver_id: int, db: Session = Depends(get_db)):
 
 @app.post("/accept_ride/{ride_id}")
 def accept_ride(ride_id: int, accept_data: schemas.AcceptRide, db: Session = Depends(get_db)):
+    # Check if driver already has an active ride
+    existing_active_ride = db.query(models.RideRequest).filter(
+        models.RideRequest.driver_id == accept_data.driver_id,
+        models.RideRequest.status == "accepted"
+    ).first()
+    
+    if existing_active_ride:
+        raise HTTPException(
+            status_code=400, 
+            detail="Driver already has an active ride. Complete current ride first."
+        )
+    
     ride = crud.accept_ride(db, ride_id, accept_data.driver_id)
     if not ride:
-        raise HTTPException(status_code=404, detail="Ride not found or already accepted")
+        raise HTTPException(status_code=404, detail="Ride not found or already accepted by another driver")
     return ride
 
 @app.post("/complete_ride/{ride_id}", response_model=schemas.RideRequest)
@@ -97,3 +165,170 @@ def complete_ride(ride_id: int, db: Session = Depends(get_db)):
     if not ride:
         raise HTTPException(status_code=404, detail="Ride not found or not in accepted state")
     return ride
+
+# API endpoint for user rides (for auto-refresh)
+@app.get("/api/user_rides/{user_id}", response_model=List[schemas.RideRequest])
+def get_user_rides_api(user_id: int, db: Session = Depends(get_db)):
+    return crud.get_user_rides(db, user_id)
+
+# Admin API endpoints
+@app.get("/api/admin/dashboard")
+def get_admin_dashboard_data(db: Session = Depends(get_db)):
+    try:
+        users = crud.get_all_users(db)
+        drivers = crud.get_all_drivers(db)
+        all_rides = crud.get_all_rides(db)
+        
+        # Convert users to dict
+        users_data = []
+        for user in users:
+            users_data.append({
+                "id": user.id,
+                "name": user.name,
+                "email": user.email,
+                "phone": f"User {user.id} Contact"  # Placeholder since no phone in model
+            })
+        
+        # Convert drivers to dict with status
+        drivers_data = []
+        for driver in drivers:
+            active_rides = [ride for ride in all_rides if ride.driver_id == driver.id and ride.status == "accepted"]
+            is_busy = len(active_rides) > 0
+            drivers_data.append({
+                "id": driver.id,
+                "name": driver.name,
+                "phone": f"Driver {driver.id} Contact",  # Placeholder since no phone in model
+                "vehicle_number": f"VEH-{driver.id:03d}",  # Generated vehicle number
+                "status": driver.status if hasattr(driver, 'status') else ("busy" if is_busy else "available"),
+                "current_rides": len(active_rides)
+            })
+        
+        # Convert rides to dict
+        rides_data = []
+        for ride in all_rides:
+            # Get user and driver names for display
+            user_name = next((u.name for u in users if u.id == ride.user_id), f"User {ride.user_id}")
+            driver_name = next((d.name for d in drivers if d.id == ride.driver_id), None) if ride.driver_id else None
+            
+            rides_data.append({
+                "id": ride.id,
+                "user_id": ride.user_id,
+                "user_name": user_name,
+                "driver_id": ride.driver_id,
+                "driver_name": driver_name,
+                "source": ride.source,
+                "destination": ride.destination,
+                "status": ride.status,
+                "created_at": ride.created_at.isoformat() if hasattr(ride, 'created_at') and ride.created_at else None
+            })
+        
+        return {
+            "users": users_data,
+            "drivers": drivers_data,
+            "rides": rides_data,
+            "stats": {
+                "total_users": len(users_data),
+                "total_drivers": len(drivers_data),
+                "available_drivers": len([d for d in drivers_data if d["status"] == "available"]),
+                "pending_rides": len([r for r in rides_data if r["status"] == "pending"]),
+                "active_rides": len([r for r in rides_data if r["status"] == "accepted"]),
+                "completed_rides": len([r for r in rides_data if r["status"] == "completed"])
+            }
+        }
+    except Exception as e:
+        print(f"Admin API Error: {str(e)}")  # Add logging
+        raise HTTPException(status_code=500, detail=f"Server error: {str(e)}")
+
+@app.get("/api/admin/user/{user_id}")
+def get_user_details_for_admin(user_id: int, db: Session = Depends(get_db)):
+    try:
+        user = crud.get_user(db, user_id)
+        if not user:
+            raise HTTPException(status_code=404, detail="User not found")
+        
+        user_rides = crud.get_user_rides(db, user_id)
+        
+        # Get last ride info
+        last_ride = None
+        if user_rides:
+            last_ride_obj = max(user_rides, key=lambda x: x.id)  # Get most recent ride by ID
+            last_ride = {
+                "id": last_ride_obj.id,
+                "source": last_ride_obj.source,
+                "destination": last_ride_obj.destination,
+                "status": last_ride_obj.status,
+                "driver_id": last_ride_obj.driver_id
+            }
+        
+        # Check if user is currently active (has pending or accepted rides)
+        active_rides = [ride for ride in user_rides if ride.status in ["pending", "accepted"]]
+        is_active = len(active_rides) > 0
+        
+        return {
+            "id": user.id,
+            "name": user.name,
+            "email": user.email,
+            "total_rides": len(user_rides),
+            "completed_rides": len([r for r in user_rides if r.status == "completed"]),
+            "pending_rides": len([r for r in user_rides if r.status == "pending"]),
+            "active_rides": len([r for r in user_rides if r.status == "accepted"]),
+            "is_currently_active": is_active,
+            "last_ride": last_ride,
+            "recent_rides": [
+                {
+                    "id": ride.id,
+                    "source": ride.source,
+                    "destination": ride.destination,
+                    "status": ride.status,
+                    "driver_id": ride.driver_id
+                } for ride in sorted(user_rides, key=lambda x: x.id, reverse=True)[:5]
+            ]
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.get("/api/admin/driver/{driver_id}")
+def get_driver_details_for_admin(driver_id: int, db: Session = Depends(get_db)):
+    try:
+        driver = crud.get_driver(db, driver_id)
+        if not driver:
+            raise HTTPException(status_code=404, detail="Driver not found")
+        
+        driver_rides = crud.get_driver_rides(db, driver_id)
+        
+        # Get current ride info
+        current_ride = None
+        current_ride_obj = next((ride for ride in driver_rides if ride.status == "accepted"), None)
+        if current_ride_obj:
+            user = crud.get_user(db, current_ride_obj.user_id)
+            current_ride = {
+                "id": current_ride_obj.id,
+                "user_name": user.name if user else f"User {current_ride_obj.user_id}",
+                "source": current_ride_obj.source,
+                "destination": current_ride_obj.destination,
+                "status": current_ride_obj.status
+            }
+        
+        # Check driver status
+        is_busy = current_ride is not None
+        
+        return {
+            "id": driver.id,
+            "name": driver.name,
+            "status": "busy" if is_busy else "available",
+            "total_rides": len(driver_rides),
+            "completed_rides": len([r for r in driver_rides if r.status == "completed"]),
+            "current_ride": current_ride,
+            "is_currently_busy": is_busy,
+            "recent_rides": [
+                {
+                    "id": ride.id,
+                    "user_id": ride.user_id,
+                    "source": ride.source,
+                    "destination": ride.destination,
+                    "status": ride.status
+                } for ride in sorted(driver_rides, key=lambda x: x.id, reverse=True)[:5]
+            ]
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))

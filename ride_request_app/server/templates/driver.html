@@ -82,6 +82,7 @@ function formatRide(ride, showAcceptButton = true) {
                 <div>
                     <h6 class="mb-1">Ride #${ride.id}</h6>
                     <p class="mb-1">
+                        <i class="fas fa-user text-info me-2"></i><strong>User ID:</strong> ${ride.user_id}<br>
                         <i class="fas fa-map-marker-alt text-primary me-2"></i>${ride.source}<br>
                         <i class="fas fa-map-pin text-danger me-2"></i>${ride.destination}
                     </p>
@@ -107,7 +108,7 @@ function formatRide(ride, showAcceptButton = true) {
 // Function to refresh pending rides
 async function refreshPendingRides() {
     try {
-        const response = await fetch('/rides/?status=pending');
+        const response = await fetch(`/rides/?status=pending&driver_id=${currentDriverId}`);
         const rides = await response.json();
         
         const ridesList = document.getElementById('ridesList');
