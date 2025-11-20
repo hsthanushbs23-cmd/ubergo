@@ -138,6 +138,82 @@ python setup_multi_user_db.py
 4. **Return to Admin Panel** - View real-time updates
 5. **Show Business Logic** - Try booking multiple rides (blocked)
 
+## 🤖 Booking Agent
+
+### Automated Ride Booking
+
+The system includes an intelligent **Booking Agent** that can automatically book rides on behalf of users.
+
+### Features
+- ✅ Automated ride booking via API or CLI
+- ✅ Eligibility checking (user status, active rides)
+- ✅ Driver availability monitoring
+- ✅ Retry logic for failed bookings
+- ✅ Booking history tracking
+- ✅ Ride cancellation support
+
+### Quick Start with Agent
+
+#### Using the CLI
+```bash
+# Book a ride for user 1
+python ride_request_app/agent_cli.py book \
+    --user-id 1 \
+    --source "Downtown Plaza" \
+    --destination "Airport Terminal"
+
+# Check agent status
+python ride_request_app/agent_cli.py status --user-id 1
+
+# List available drivers
+python ride_request_app/agent_cli.py drivers --user-id 1
+```
+
+#### Using the API
+```bash
+# Start the server
+python -m uvicorn ride_request_app.server.main:app --reload --port 8000
+
+# Book a ride via API
+curl -X POST "http://localhost:8000/api/agent/book_ride" \
+  -H "Content-Type: application/json" \
+  -d '{"user_id": 1, "source": "Downtown", "destination": "Airport", "auto_retry": true}'
+```
+
+#### Using Python
+```python
+from ride_request_app.server.database import SessionLocal
+from ride_request_app.server.booking_agent import create_booking_agent
+
+db = SessionLocal()
+agent = create_booking_agent(user_id=1, db=db)
+
+# Book a ride
+success, ride, error = agent.book_ride(
+    source="City Center",
+    destination="Beach Resort"
+)
+
+if success:
+    print(f"Ride booked! ID: {ride.id}")
+else:
+    print(f"Booking failed: {error}")
+
+db.close()
+```
+
+### Agent API Endpoints
+
+- `POST /api/agent/book_ride` - Book a ride automatically
+- `GET /api/agent/status/{user_id}` - Get agent status
+- `POST /api/agent/cancel_ride` - Cancel a pending ride
+- `GET /api/agent/available_drivers` - List available drivers
+- `GET /api/agent/active_ride/{user_id}` - Get user's active ride
+
+### Documentation
+
+For detailed documentation, see [Booking Agent Guide](docs/booking_agent_guide.md)
+
 ---
 
 *This project demonstrates realistic ride-sharing business logic with a clean, professional interface suitable for presentations.*

@@ -7,6 +7,7 @@ from typing import List
 
 from . import models, schemas, crud
 from .database import engine, SessionLocal
+from .booking_agent import create_booking_agent, BookingAgentConfig
 
 models.Base.metadata.create_all(bind=engine)
 
@@ -332,3 +333,180 @@ def get_driver_details_for_admin(driver_id: int, db: Session = Depends(get_db)):
         }
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+# Booking Agent API endpoints
+@app.post("/api/agent/book_ride")
+def agent_book_ride(
+    user_id: int,
+    source: str,
+    destination: str,
+    auto_retry: bool = False,
+    db: Session = Depends(get_db)
+):
+    """
+    Book a ride using the booking agent
+    
+    Args:
+        user_id: User ID for booking
+        source: Pickup location
+        destination: Drop-off location
+        auto_retry: Whether to retry on failure
+        db: Database session
+    
+    Returns:
+        Booking result with ride details
+    """
+    try:
+        # Create booking agent
+        agent = create_booking_agent(user_id=user_id, db=db)
+        
+        # Book ride with or without retry
+        if auto_retry:
+            success, ride, error = agent.book_ride_with_retry(source, destination)
+        else:
+            success, ride, error = agent.book_ride(source, destination)
+        
+        if success:
+            return {
+                "success": True,
+                "message": "Ride booked successfully",
+                "ride": {
+                    "id": ride.id,
+                    "user_id": ride.user_id,
+                    "source": ride.source,
+                    "destination": ride.destination,
+                    "status": ride.status,
+                    "driver_id": ride.driver_id
+                },
+                "agent_history": agent.get_booking_history()
+            }
+        else:
+            return {
+                "success": False,
+                "message": error,
+                "ride": None,
+                "agent_history": agent.get_booking_history()
+            }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Agent booking error: {str(e)}")
+
+@app.get("/api/agent/status/{user_id}")
+def get_agent_status(user_id: int, db: Session = Depends(get_db)):
+    """
+    Get the status of booking agent for a user
+    
+    Args:
+        user_id: User ID
+        db: Database session
+    
+    Returns:
+        Agent status information
+    """
+    try:
+        agent = create_booking_agent(user_id=user_id, db=db)
+        status = agent.get_agent_status()
+        return status
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error getting agent status: {str(e)}")
+
+@app.post("/api/agent/cancel_ride")
+def agent_cancel_ride(
+    user_id: int,
+    ride_id: int,
+    db: Session = Depends(get_db)
+):
+    """
+    Cancel a pending ride using the booking agent
+    
+    Args:
+        user_id: User ID
+        ride_id: Ride ID to cancel
+        db: Database session
+    
+    Returns:
+        Cancellation result
+    """
+    try:
+        agent = create_booking_agent(user_id=user_id, db=db)
+        success, error = agent.cancel_pending_ride(ride_id)
+        
+        if success:
+            return {
+                "success": True,
+                "message": "Ride cancelled successfully",
+                "ride_id": ride_id
+            }
+        else:
+            return {
+                "success": False,
+                "message": error,
+                "ride_id": ride_id
+            }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error cancelling ride: {str(e)}")
+
+@app.get("/api/agent/available_drivers")
+def get_available_drivers_for_agent(user_id: int, db: Session = Depends(get_db)):
+    """
+    Get list of available drivers through the agent
+    
+    Args:
+        user_id: User ID (for agent context)
+        db: Database session
+    
+    Returns:
+        List of available drivers
+    """
+    try:
+        agent = create_booking_agent(user_id=user_id, db=db)
+        available_drivers = agent.find_available_drivers()
+        
+        return {
+            "count": len(available_drivers),
+            "drivers": [
+                {
+                    "id": driver.id,
+                    "name": driver.name,
+                    "status": driver.status
+                }
+                for driver in available_drivers
+            ]
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error getting available drivers: {str(e)}")
+
+@app.get("/api/agent/active_ride/{user_id}")
+def get_user_active_ride_via_agent(user_id: int, db: Session = Depends(get_db)):
+    """
+    Get user's active ride using the agent
+    
+    Args:
+        user_id: User ID
+        db: Database session
+    
+    Returns:
+        Active ride information or None
+    """
+    try:
+        agent = create_booking_agent(user_id=user_id, db=db)
+        active_ride = agent.get_user_active_ride()
+        
+        if active_ride:
+            return {
+                "has_active_ride": True,
+                "ride": {
+                    "id": active_ride.id,
+                    "user_id": active_ride.user_id,
+                    "source": active_ride.source,
+                    "destination": active_ride.destination,
+                    "status": active_ride.status,
+                    "driver_id": active_ride.driver_id
+                }
+            }
+        else:
+            return {
+                "has_active_ride": False,
+                "ride": None
+            }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error getting active ride: {str(e)}")
